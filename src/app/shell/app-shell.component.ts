@@ -3,7 +3,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
-import { getCurrentUserId, listDemoUsers, setCurrentUserId } from '../api/mbo';
+import { getCurrentUserId, isFinance, listDemoUsers, setCurrentUserId } from '../api/mbo';
 import { LogoComponent } from '../shared/logo.component';
 import { DETAIL_TITLES, type NavIcon, type NavItem } from './nav';
 
@@ -51,7 +51,7 @@ function breadcrumbs(nav: NavItem[], path: string): string[] {
         <div class="flex h-16 items-center px-6"><app-logo tone="light" svgClass="h-7 w-auto" /></div>
         <nav class="flex-1 overflow-y-auto px-3 pb-6" aria-label="Main">
           <ul class="flex flex-col gap-1">
-            @for (item of nav; track item.label) {
+            @for (item of visibleNav(); track item.label) {
               <li>
                 @if (!item.children) {
                   <a [routerLink]="item.href" (click)="open = false" [class]="row + ' ' + (path() === item.href ? on : idle)"
@@ -186,9 +186,18 @@ export class AppShellComponent implements OnInit {
     this.expanded = this.nav.find((n) => n.children?.some((c) => this.path().startsWith(c.href)))?.label ?? null;
   }
 
+  /** Revenue Actuals only for Finance; Finance gets no other MBO pages (it has no MBO of its own). */
+  visibleNav = (): NavItem[] => this.nav
+    .map((n) => ({ ...n, children: n.children?.filter((c) => c.href.includes('/mbo/') ? c.href.endsWith('/mbo/actuals') === isFinance() : true) }))
+    .filter((n) => !n.children || n.children.length);
+
   switchUser(id: string) {
     setCurrentUserId(id);
     this.uid = id;
     this.menu = false;
+    // Leave any MBO page the new user can't see.
+    const url = this.router.url;
+    if (isFinance() && url.includes('/mbo/') && !url.includes('/mbo/actuals')) this.router.navigateByUrl('/bd/web/mbo/actuals');
+    else if (!isFinance() && url.includes('/mbo/actuals')) this.router.navigateByUrl('/bd/web/mbo/my');
   }
 }

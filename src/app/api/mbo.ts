@@ -326,7 +326,11 @@ let currentUserId = "u1";
 export const getCurrentUserId = () => currentUserId;
 export const setCurrentUserId = (id: string) => { currentUserId = id; };
 /** Everyone the demo can sign in as (sync — header switcher only). */
-export const listDemoUsers = () => TEAM.map((m) => ({ id: m.id, name: m.name, role: ROLE_TEMPLATES[m.role].label }));
+// ponytail: demo stand-in for permissions — one Finance user who can load revenue actuals and has no MBO of their own.
+// Backend: return the user's permissions from auth and enforce them on saveRevenueActuals.
+const FINANCE_USER = { id: "f1", name: "Grace Lam", role: "Finance · Revenue Ledger" };
+export const isFinance = () => currentUserId === FINANCE_USER.id;
+export const listDemoUsers = () => [...TEAM.map((m) => ({ id: m.id, name: m.name, role: ROLE_TEMPLATES[m.role].label })), FINANCE_USER];
 
 export type EvidenceStatus = "evidenced" | "pending" | "missing";
 /** Where an actual came from: "ledger" = loaded by Finance (read-only for the employee), "self" = entered by the employee. */
@@ -557,6 +561,7 @@ export async function listRevenueActuals(period: string): Promise<ActualsRow[]> 
 /** Finance posts cumulative YTD revenue (HKD) per employee. Each value becomes a ledger actual and is marked evidenced. */
 export async function saveRevenueActuals(period: string, asOf: string, entries: { memberId: string; objectiveId: string; actual: number }[], reference: string): Promise<void> {
   await delay(600);
+  if (!isFinance()) throw new Error("Only Finance can load revenue actuals.");
   for (const e of entries) {
     const key = `${e.memberId}|${period}`;
     const list = PROGRESS[key] ?? [];
