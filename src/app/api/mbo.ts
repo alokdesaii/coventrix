@@ -684,6 +684,16 @@ export async function listTeamOverview(period: string): Promise<TeamRow[]> {
   return rows;
 }
 
+/** Reporting manager approves or rejects pending evidence. Approve → evidenced; reject → missing with the reason, back to the employee. */
+export async function verifyProgress(memberId: string, period: string, objectiveId: string, approve: boolean, reason = ""): Promise<void> {
+  await delay(400);
+  // Backend: allow only the member's reporting manager, and only on pending evidence.
+  const key = `${memberId}|${period}`;
+  PROGRESS[key] = (PROGRESS[key] ?? []).map((p) => (p.objectiveId !== objectiveId || p.evidence !== "pending" ? p
+    : approve ? { ...p, evidence: "evidenced", note: `Approved by ${MANAGER[memberId] ?? "manager"}.` }
+    : { ...p, evidence: "missing", note: `Rejected by ${MANAGER[memberId] ?? "manager"}: ${reason}` }));
+}
+
 // ---------- review & final assessment (MBO Panel / RemCo) ----------
 
 export type ReviewStatus = "not-started" | "draft" | "finalized" | "released";

@@ -1,9 +1,9 @@
 import { Component, Input, OnInit } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { listTeamOverview, PERIODS, ROLE_TEMPLATES, type RoleId, type TargetStatus, type TeamRow } from '../../api/mbo';
+import { listTeamOverview, verifyProgress, PERIODS, ROLE_TEMPLATES, type RoleId, type TargetStatus, type TeamRow } from '../../api/mbo';
 import { big, field } from '../../shared/client-list.component';
 import { ChipComponent, EVIDENCE, ProgressBarComponent, STATUS, StatusChipComponent } from '../../shared/mbo';
-import { PageHeaderComponent, PANEL, SelectComponent } from '../../shared/ui';
+import { ModalComponent, PageHeaderComponent, PANEL, SelectComponent } from '../../shared/ui';
 
 const SHORT: Record<string, string> = {
   revenue: 'Revenue', opportunities: 'Qualified opps', 'partner-dev': 'Partner dev', 'cbd-dev': 'CBD partners',
@@ -51,7 +51,7 @@ const tile = 'flex flex-col gap-0.5 border-slate/20 px-5 py-4 [&:not(:first-chil
 @Component({
   selector: 'app-team',
   standalone: true,
-  imports: [RouterLink, PageHeaderComponent, SelectComponent, ChipComponent, StatusChipComponent, ObjectiveLineComponent],
+  imports: [RouterLink, PageHeaderComponent, SelectComponent, ChipComponent, StatusChipComponent, ObjectiveLineComponent, ModalComponent],
   template: `
     <app-page-header title="Team MBO Overview">
       <a routerLink="/bd/web/mbo/assign" [queryParams]="{ period }" class="flex h-9 items-center rounded bg-navy px-4 text-sm font-semibold text-white transition hover:bg-navy/90">Assign targets</a>
@@ -125,8 +125,20 @@ const tile = 'flex flex-col gap-0.5 border-slate/20 px-5 py-4 [&:not(:first-chil
                       @if (r.assignment.status === 'accepted') {
                         <div class="flex flex-col gap-1.5">
                           <span><app-chip [tone]="gaps(r).length ? 'bg-amber-100 text-amber-800' : 'bg-teal/10 text-[#00857d]'">{{ r.progress.length - gaps(r).length }} / {{ r.progress.length }} evidenced</app-chip></span>
-                          @for (p of gaps(r).slice(0, 2); track p.objectiveId) {
-                            <span class="text-night/80"><span class="font-medium">{{ short[p.objectiveId] }}:</span> {{ p.note ?? ev[p.evidence].label }}</span>
+                          @for (p of gaps(r); track p.objectiveId) {
+                            @if (p.evidence === 'pending') {
+                              <div class="rounded border border-amber-200 bg-amber-50/60 px-2.5 py-2">
+                                <p class="text-night/80"><span class="font-medium">{{ short[p.objectiveId] }}:</span> {{ p.note ?? ev[p.evidence].label }}</p>
+                                <div class="mt-1.5 flex gap-1.5">
+                                  <button type="button" class="h-7 rounded bg-navy px-2.5 text-[11px] font-semibold text-white transition hover:bg-navy/90 disabled:opacity-40"
+                                    [disabled]="busy" (click)="approve(r, p.objectiveId)">Approve</button>
+                                  <button type="button" class="h-7 rounded border border-slate/40 bg-white px-2.5 text-[11px] font-semibold text-red-700 transition hover:bg-red-50 disabled:opacity-40"
+                                    [disabled]="busy" (click)="rejecting = { r, id: p.objectiveId }; reason = ''">Reject</button>
+                                </div>
+                              </div>
+                            } @else {
+                              <span class="text-night/80"><span class="font-medium">{{ short[p.objectiveId] }}:</span> {{ p.note ?? ev[p.evidence].label }}</span>
+                            }
                           }
                         </div>
                       }
@@ -152,6 +164,21 @@ const tile = 'flex flex-col gap-0.5 border-slate/20 px-5 py-4 [&:not(:first-chil
         </div>
       </section>
     </div>
+
+    <app-modal [open]="!!rejecting" title="Reject evidence" (closed)="rejecting = null">
+      @if (rejecting; as x) {
+        <form class="flex flex-col gap-4" (submit)="$event.preventDefault(); reject()">
+          <p class="text-sm text-night/80">{{ x.r.member.name }} · <span class="font-medium">{{ short[x.id] }}</span>. It goes back to them as missing evidence, with your reason.</p>
+          <label class="flex flex-col gap-1.5 text-xs font-medium text-slate">Reason
+            <textarea rows="3" [class]="field + ' h-auto py-2'" placeholder="eg. Two of the listed opportunities have no CRM stage change." [value]="reason" (input)="reason = $any($event.target).value"></textarea>
+          </label>
+          <div class="flex justify-end gap-2">
+            <button type="button" class="h-9 rounded px-4 text-sm font-semibold text-navy hover:bg-mist" (click)="rejecting = null">Cancel</button>
+            <button class="h-9 rounded bg-red-700 px-4 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-40" [disabled]="!reason.trim() || busy">Reject</button>
+          </div>
+        </form>
+      }
+    </app-modal>
   `,
 })
 export class TeamComponent implements OnInit {
@@ -207,11 +234,28 @@ export class TeamComponent implements OnInit {
     return s === 'not-set' ? 'Assign targets' : s === 'draft' ? 'Finish targets' : s === 'changes-requested' ? 'Review request' : 'View targets';
   };
 
+  busy = false;
+  rejecting: { r: TeamRow; id: string } | null = null;
+  reason = '';
+
   ngOnInit() { this.load(); }
 
-  async load() {
+  async approve(r: TeamRow, id: string) { await this.verify(r, id, true); }
+  async reject() {
+    const x = this.rejecting!;
+    await this.verify(x.r, x.id, false, this.reason.trim());
+    this.rejecting = null;
+  }
+  private async verify(r: TeamRow, id: string, ok: boolean, reason = '') {
+    this.busy = true;
+    await verifyProgress(r.member.id, this.period, id, ok, reason);
+    this.busy = false;
+    await this.load(true);
+  }
+
+  async load(quiet = false) {
     const n = ++this.req;
-    this.all = null;
+    if (!quiet) this.all = null;
     const rows = await listTeamOverview(this.period);
     if (n === this.req) this.all = rows;
   }
