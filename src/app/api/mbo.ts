@@ -329,7 +329,9 @@ export const setCurrentUserId = (id: string) => { currentUserId = id; };
 export const listDemoUsers = () => TEAM.map((m) => ({ id: m.id, name: m.name, role: ROLE_TEMPLATES[m.role].label }));
 
 export type EvidenceStatus = "evidenced" | "pending" | "missing";
-export type Progress = { objectiveId: string; actual?: number; evidence: EvidenceStatus; note?: string };
+/** Where an actual came from: "ledger" = loaded by Finance (read-only for the employee), "self" = entered by the employee. */
+export type ActualSource = "ledger" | "self";
+export type Progress = { objectiveId: string; actual?: number; evidence: EvidenceStatus; note?: string; source?: ActualSource };
 export type MyMbo = {
   member: TeamMember;
   template: RoleTemplate;
@@ -516,7 +518,7 @@ export async function saveProgress(period: string, u: ProgressUpdate): Promise<v
   const list = (PROGRESS[key] ??= []);
   const actual = u.items ? u.items.length : u.actual;
   const prev = list.find((p) => p.objectiveId === u.objectiveId);
-  const next: Progress = { objectiveId: u.objectiveId, actual: actual ?? prev?.actual, evidence: "pending", note: "Evidence submitted — pending review." };
+  const next: Progress = { objectiveId: u.objectiveId, actual: actual ?? prev?.actual, evidence: "pending", note: "Evidence submitted — pending review.", source: actual !== undefined ? "self" : prev?.source };
   PROGRESS[key] = prev ? list.map((p) => (p === prev ? next : p)) : [...list, next];
   if (u.items) COUNT_ITEMS[`${key}|${u.objectiveId}`] = structuredClone(u.items);
   if (actual !== undefined && u.asOf > (AS_OF[key] ?? "")) AS_OF[key] = u.asOf;
@@ -531,6 +533,37 @@ export async function saveProgress(period: string, u: ProgressUpdate): Promise<v
       date: u.activityDate ?? u.asOf,
     })),
   );
+}
+
+// ---------- finance actuals (revenue loaded from the ledger) ----------
+
+export type ActualsRow = { member: TeamMember; objectiveId: string; target?: number; actual?: number; source?: ActualSource; asOf?: string };
+
+/** Everyone with a revenue objective this period, with their current revenue actual. */
+export async function listRevenueActuals(period: string): Promise<ActualsRow[]> {
+  await delay();
+  const rows = await Promise.all(TEAM.map(async (member): Promise<ActualsRow | null> => {
+    const o = templateFor(member.id, period).objectives.find((x) => x.kind === "revenue");
+    if (!o) return null;
+    const key = `${member.id}|${period}`;
+    const p = PROGRESS[key]?.find((x) => x.objectiveId === o.id);
+    const target = (await getAssignment(member.id, period)).targets.find((t) => t.objectiveId === o.id)?.target;
+    return { member, objectiveId: o.id, target, actual: p?.actual, source: p?.source ?? (p?.actual !== undefined ? "self" : undefined), asOf: AS_OF[key] };
+  }));
+  return rows.filter((r): r is ActualsRow => !!r);
+}
+
+/** Finance posts cumulative YTD revenue (HKD) per employee. Each value becomes a ledger actual and is marked evidenced. */
+export async function saveRevenueActuals(period: string, asOf: string, entries: { memberId: string; objectiveId: string; actual: number }[], reference: string): Promise<void> {
+  await delay(600);
+  for (const e of entries) {
+    const key = `${e.memberId}|${period}`;
+    const list = PROGRESS[key] ?? [];
+    const next: Progress = { objectiveId: e.objectiveId, actual: e.actual, evidence: "evidenced", note: `Loaded by Finance as of ${asOf}.`, source: "ledger" };
+    PROGRESS[key] = list.some((p) => p.objectiveId === e.objectiveId) ? list.map((p) => (p.objectiveId === e.objectiveId ? next : p)) : [...list, next];
+    if (asOf > (AS_OF[key] ?? "")) AS_OF[key] = asOf;
+    (RECORDS[`${key}|${e.objectiveId}`] ??= []).unshift({ id: `f${Date.now()}${e.memberId}`, title: "Finance revenue load", description: reference || "Revenue ledger", type: "Finance ledger", date: asOf });
+  }
 }
 
 // ---------- escalations ----------

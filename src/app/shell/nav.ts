@@ -45,6 +45,7 @@ export const BD_NAV: NavItem[] = [
       { label: "Team MBO", href: `${B}/mbo/team` },
       { label: "Assign MBO Targets", href: `${B}/mbo/assign` },
       { label: "MBO Review", href: `${B}/mbo/review` },
+      { label: "Revenue Actuals", href: `${B}/mbo/actuals` },
     ],
   },
   // Admin set-up: show to the MBO Panel only once the menu API exists.

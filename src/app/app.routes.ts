@@ -30,6 +30,7 @@ export const routes: Routes = [
       { path: 'web/mbo/progress', title: 'Coventrix +', loadComponent: () => import('./bd/mbo/progress.component').then((m) => m.UpdateProgressComponent) },
       { path: 'web/mbo/escalations', title: 'Coventrix +', loadComponent: () => import('./bd/mbo/escalations.component').then((m) => m.EscalationsComponent) },
       { path: 'web/mbo/escalations/new', title: 'Coventrix +', loadComponent: () => import('./bd/mbo/raise-escalation.component').then((m) => m.RaiseEscalationComponent) },
+      { path: 'web/mbo/actuals', title: 'Coventrix +', loadComponent: () => import('./bd/mbo/actuals.component').then((m) => m.ActualsComponent) },
       { path: 'web/mbo/team', title: 'Coventrix +', loadComponent: () => import('./bd/mbo/team.component').then((m) => m.TeamComponent) },
       { path: 'web/mbo/review', title: 'Coventrix +', loadComponent: () => import('./bd/mbo/review.component').then((m) => m.ReviewComponent) },
       { path: 'web/mbo/results', title: 'Coventrix +', loadComponent: () => import('./bd/mbo/results.component').then((m) => m.ResultsComponent) },
