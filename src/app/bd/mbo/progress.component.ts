@@ -216,7 +216,14 @@ export class ProgressPreviewComponent {
                   <input type="date" [class]="field + ' ' + border(e()['asOf'])" [attr.aria-invalid]="!!e()['asOf']" [value]="asOf"
                     [min]="period + '-01-01'" [max]="today()" (input)="asOf = $any($event.target).value" />
                 </app-label>
-                @if (kind === 'revenue') {
+                @if (kind === 'revenue' && ledger()) {
+                  <app-label text="Cumulative actual to date (HKD)" hint="Loaded by Finance from the revenue ledger. Add notes or evidence below if you think it's wrong.">
+                    <div class="relative">
+                      <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate">HKD</span>
+                      <input readonly [class]="field + ' cursor-not-allowed bg-mist pl-12 tabular-nums text-night/70'" [value]="(actual ?? 0).toLocaleString('en-US')" />
+                    </div>
+                  </app-label>
+                } @else if (kind === 'revenue') {
                   <app-label text="Cumulative actual to date (HKD)" [required]="true" [error]="e()['actual']"
                     [hint]="'Enter the full year-to-date total — it replaces ' + fv(d.objective, d.progress.actual) + ', it isn\\'t added to it.'">
                     <div class="relative">
@@ -339,6 +346,7 @@ export class UpdateFormComponent implements OnInit {
   readonly tall = tall;
   sourceOpts = () => [{ value: '', label: 'Select type' }, ...SOURCE_TYPES[this.kind].map((t) => ({ value: t, label: t }))];
   commitmentOpts = () => this.d.target.commitments.map((c) => ({ value: c, label: c }));
+  ledger = () => this.d.progress.source === 'ledger';
   newActual = () => (this.kind === 'count' ? this.items?.length : this.actual);
   notesHint = () => (this.kind === 'revenue' ? 'What closed since the last update, and your contribution.'
     : this.kind === 'count' ? 'What changed since the last update.'
@@ -364,7 +372,7 @@ export class UpdateFormComponent implements OnInit {
       if (!this.asOf) e['asOf'] = 'Enter the date these actuals run to.';
       else if (badDate(this.asOf)) e['asOf'] = `Use a date in ${p}, not in the future.`;
     }
-    if (this.kind === 'revenue' && this.actual === undefined) e['actual'] = 'Enter the cumulative year-to-date total.';
+    if (this.kind === 'revenue' && !this.ledger() && this.actual === undefined) e['actual'] = 'Enter the cumulative year-to-date total.';
     if (this.kind === 'count' && this.items?.some((i) => !i.contribution)) e['items'] = `Add your contribution for every counted ${singular(this.d.objective.unit)} (Edit).`;
     if (this.isCriteria()) {
       if (!this.commitment) e['commitment'] = 'Choose the commitment this evidences.';
@@ -399,7 +407,7 @@ export class UpdateFormComponent implements OnInit {
     await saveProgress(this.period, {
       objectiveId: this.d.objective.id, asOf: this.asOf, notes: this.notes.trim(), sourceType: this.sourceType, reference: this.reference.trim(),
       attachments: this.files.map((f) => ({ name: f.name, size: f.size })),
-      ...(k === 'revenue' ? { actual: this.actual } : {}),
+      ...(k === 'revenue' && !this.ledger() ? { actual: this.actual } : {}),
       ...(k === 'count' ? { items: this.items ?? [] } : {}),
       ...(this.isCriteria() ? { commitment: this.commitment, activityDate: this.activityDate } : {}),
     });

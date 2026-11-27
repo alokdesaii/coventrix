@@ -516,8 +516,9 @@ export async function saveProgress(period: string, u: ProgressUpdate): Promise<v
   await delay(600);
   const key = `${currentUserId}|${period}`;
   const list = (PROGRESS[key] ??= []);
-  const actual = u.items ? u.items.length : u.actual;
   const prev = list.find((p) => p.objectiveId === u.objectiveId);
+  // A Finance-loaded (ledger) actual can't be overwritten by the employee; backend must enforce this too.
+  const actual = prev?.source === "ledger" ? undefined : u.items ? u.items.length : u.actual;
   const next: Progress = { objectiveId: u.objectiveId, actual: actual ?? prev?.actual, evidence: "pending", note: "Evidence submitted — pending review.", source: actual !== undefined ? "self" : prev?.source };
   PROGRESS[key] = prev ? list.map((p) => (p === prev ? next : p)) : [...list, next];
   if (u.items) COUNT_ITEMS[`${key}|${u.objectiveId}`] = structuredClone(u.items);
