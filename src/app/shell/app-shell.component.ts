@@ -191,13 +191,13 @@ export class AppShellComponent implements OnInit {
     .map((n) => ({ ...n, children: n.children?.filter((c) => c.href.includes('/mbo/') ? c.href.endsWith('/mbo/actuals') === isFinance() : true) }))
     .filter((n) => !n.children || n.children.length);
 
-  switchUser(id: string) {
+  async switchUser(id: string) {
     setCurrentUserId(id);
-    this.uid = id;
     this.menu = false;
-    // Leave any MBO page the new user can't see.
+    // Leave any MBO page the new user can't see *before* re-rendering as them.
     const url = this.router.url;
-    if (isFinance() && url.includes('/mbo/') && !url.includes('/mbo/actuals')) this.router.navigateByUrl('/bd/web/mbo/actuals');
-    else if (!isFinance() && url.includes('/mbo/actuals')) this.router.navigateByUrl('/bd/web/mbo/my');
+    if (isFinance() && url.includes('/mbo/') && !url.includes('/mbo/actuals')) await this.router.navigateByUrl('/bd/web/mbo/actuals');
+    else if (!isFinance() && url.includes('/mbo/actuals')) await this.router.navigateByUrl('/bd/web/mbo/my');
+    this.uid = id;
   }
 }

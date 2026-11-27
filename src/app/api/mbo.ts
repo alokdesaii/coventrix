@@ -444,6 +444,13 @@ export async function requestTargetChanges(period: string, comment: string): Pro
 export type EvidenceRecord = { id: string; title: string; description: string; type: string; date: string; href?: string };
 
 const RECORDS: Record<string, EvidenceRecord[]> = {
+  "u3|2026|cbd-dev": [
+    { id: "e20", title: "CBD relationship progression note", description: "Second correspondent bank moved from due diligence to signed agreement.", type: "Relationship register", date: "2026-10-22" },
+    { id: "e21", title: "Signed correspondent agreement.pdf", description: "Executed agreement, H&H HK entity.", type: "Attachment", date: "2026-10-20" },
+  ],
+  "u4|2026|escalation": [
+    { id: "e22", title: "Escalation pack — Q3", description: "Three written escalations with timestamps and recipients.", type: "Escalation record", date: "2026-10-05" },
+  ],
   "u1|2026|revenue": [
     { id: "e1", title: "Closed revenue register", description: "Closed personal revenue / fee income for the review period.", type: "Revenue record", date: "2026-09-30" },
     { id: "e2", title: "Origination & closure log", description: "Personal contribution and attributable closures.", type: "CRM / activity log", date: "2026-09-30" },
@@ -682,6 +689,12 @@ export async function listTeamOverview(period: string): Promise<TeamRow[]> {
     return { member, template: templateFor(member.id, period), assignment, progress, openEscalations };
   }));
   return rows;
+}
+
+/** A team member's evidence records for one objective (newest first), for the manager to check before approving. */
+export async function listEvidence(memberId: string, period: string, objectiveId: string): Promise<EvidenceRecord[]> {
+  await delay();
+  return structuredClone(RECORDS[`${memberId}|${period}|${objectiveId}`] ?? []);
 }
 
 /** Reporting manager approves or rejects pending evidence. Approve → evidenced; reject → missing with the reason, back to the employee. */

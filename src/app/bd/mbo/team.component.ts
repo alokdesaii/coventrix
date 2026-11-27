@@ -1,6 +1,6 @@
 import { Component, Input, OnInit } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { listTeamOverview, verifyProgress, PERIODS, ROLE_TEMPLATES, type RoleId, type TargetStatus, type TeamRow } from '../../api/mbo';
+import { listEvidence, listTeamOverview, verifyProgress, type EvidenceRecord, PERIODS, ROLE_TEMPLATES, type RoleId, type TargetStatus, type TeamRow } from '../../api/mbo';
 import { big, field } from '../../shared/client-list.component';
 import { ChipComponent, EVIDENCE, ProgressBarComponent, STATUS, StatusChipComponent } from '../../shared/mbo';
 import { ModalComponent, PageHeaderComponent, PANEL, SelectComponent } from '../../shared/ui';
@@ -134,6 +134,7 @@ const tile = 'flex flex-col gap-0.5 border-slate/20 px-5 py-4 [&:not(:first-chil
                                     [disabled]="busy" (click)="approve(r, p.objectiveId)">Approve</button>
                                   <button type="button" class="h-7 rounded border border-slate/40 bg-white px-2.5 text-[11px] font-semibold text-red-700 transition hover:bg-red-50 disabled:opacity-40"
                                     [disabled]="busy" (click)="rejecting = { r, id: p.objectiveId }; reason = ''">Reject</button>
+                                  <button type="button" class="ml-auto h-7 px-1 text-[11px] font-semibold text-navy underline-offset-4 hover:underline" (click)="view(r, p.objectiveId)">View evidence</button>
                                 </div>
                               </div>
                             } @else {
@@ -164,6 +165,33 @@ const tile = 'flex flex-col gap-0.5 border-slate/20 px-5 py-4 [&:not(:first-chil
         </div>
       </section>
     </div>
+
+    <app-modal [open]="!!viewing" [title]="viewing ? viewing.r.member.name + ' · ' + (short[viewing.id] ?? viewing.id) : ''" width="40rem" (closed)="viewing = null">
+      @if (viewing; as x) {
+        @if (!records) {
+          <div class="h-24 animate-pulse rounded bg-mist"></div>
+        } @else if (records.length === 0) {
+          <p class="rounded border border-dashed border-slate/40 px-4 py-8 text-center text-sm text-slate">No evidence records submitted for this objective.</p>
+        } @else {
+          <ul class="divide-y divide-slate/15 rounded border border-slate/20">
+            @for (e of records; track e.id) {
+              <li class="flex gap-4 px-4 py-3 text-sm">
+                <div class="min-w-0 flex-1">
+                  <p class="font-semibold text-night">@if (e.href) { <a [href]="e.href" target="_blank" rel="noopener" class="text-navy hover:underline">{{ e.title }}</a> } @else { {{ e.title }} }</p>
+                  @if (e.description) { <p class="mt-0.5 text-xs text-night/80">{{ e.description }}</p> }
+                  <p class="mt-1 text-[11px] text-slate">{{ e.type }}</p>
+                </div>
+                <span class="shrink-0 text-xs tabular-nums text-slate">{{ e.date }}</span>
+              </li>
+            }
+          </ul>
+        }
+        <div class="mt-5 flex justify-end gap-2">
+          <button type="button" class="h-9 rounded border border-slate/40 px-4 text-sm font-semibold text-red-700 hover:bg-red-50" (click)="rejecting = x; reason = ''; viewing = null">Reject</button>
+          <button type="button" class="h-9 rounded bg-navy px-4 text-sm font-semibold text-white hover:bg-navy/90 disabled:opacity-40" [disabled]="busy" (click)="approve(x.r, x.id); viewing = null">Approve</button>
+        </div>
+      }
+    </app-modal>
 
     <app-modal [open]="!!rejecting" title="Reject evidence" (closed)="rejecting = null">
       @if (rejecting; as x) {
@@ -238,7 +266,17 @@ export class TeamComponent implements OnInit {
   rejecting: { r: TeamRow; id: string } | null = null;
   reason = '';
 
+  viewing: { r: TeamRow; id: string } | null = null;
+  records: EvidenceRecord[] | null = null;
+
   ngOnInit() { this.load(); }
+
+  async view(r: TeamRow, id: string) {
+    this.viewing = { r, id };
+    this.records = null;
+    const recs = await listEvidence(r.member.id, this.period, id);
+    if (this.viewing?.r === r && this.viewing.id === id) this.records = recs;
+  }
 
   async approve(r: TeamRow, id: string) { await this.verify(r, id, true); }
   async reject() {
