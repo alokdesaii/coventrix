@@ -672,6 +672,7 @@ export type TeamRow = {
   assignment: TargetAssignment;
   progress: Progress[];
   openEscalations: number;
+  self?: SelfAssessment; // only once submitted
 };
 
 const OTHER_ESCALATIONS: Record<string, number> = { u2: 1, u3: 0, u4: 1, u5: 0 };
@@ -686,7 +687,8 @@ export async function listTeamOverview(period: string): Promise<TeamRow[]> {
     const openEscalations = own.length
       ? own.filter((e) => e.status === "submitted" || e.status === "acknowledged").length
       : OTHER_ESCALATIONS[member.id] ?? 0;
-    return { member, template: templateFor(member.id, period), assignment, progress, openEscalations };
+    const self = SELF.get(key)?.submittedAt ? structuredClone(SELF.get(key)) : undefined;
+    return { member, template: templateFor(member.id, period), assignment, progress, openEscalations, self };
   }));
   return rows;
 }

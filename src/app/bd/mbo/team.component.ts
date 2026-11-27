@@ -1,6 +1,6 @@
 import { Component, Input, OnInit } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { listEvidence, listTeamOverview, verifyProgress, type EvidenceRecord, PERIODS, ROLE_TEMPLATES, type RoleId, type TargetStatus, type TeamRow } from '../../api/mbo';
+import { listEvidence, listTeamOverview, RATING_LABELS, verifyProgress, type EvidenceRecord, PERIODS, ROLE_TEMPLATES, type RoleId, type TargetStatus, type TeamRow } from '../../api/mbo';
 import { big, field } from '../../shared/client-list.component';
 import { ChipComponent, EVIDENCE, ProgressBarComponent, STATUS, StatusChipComponent } from '../../shared/mbo';
 import { ModalComponent, PageHeaderComponent, PANEL, SelectComponent } from '../../shared/ui';
@@ -111,6 +111,11 @@ const tile = 'flex flex-col gap-0.5 border-slate/20 px-5 py-4 [&:not(:first-chil
                       <p class="mt-0.5 text-xs text-night/80">{{ r.template.label }}</p>
                       <p class="mt-0.5 text-xs text-slate">{{ r.member.unit }}</p>
                       <p class="mt-2"><app-status-chip [status]="r.assignment.status" /></p>
+                      @if (r.self) {
+                        <button type="button" class="mt-2 text-xs font-semibold text-navy underline-offset-4 hover:underline" (click)="selfOf = r">View self-assessment</button>
+                      } @else if (r.assignment.status === 'accepted') {
+                        <p class="mt-2 text-xs text-slate">Self-assessment not submitted</p>
+                      }
                     </td>
                     <td class="px-3 py-4">
                       @if (r.assignment.status === 'accepted') {
@@ -193,6 +198,27 @@ const tile = 'flex flex-col gap-0.5 border-slate/20 px-5 py-4 [&:not(:first-chil
       }
     </app-modal>
 
+    <app-modal [open]="!!selfOf" [title]="selfOf ? selfOf.member.name + ' · self-assessment' : ''" width="44rem" (closed)="selfOf = null">
+      @if (selfOf; as x) {
+        <p class="mb-4 text-xs text-slate">Submitted {{ x.self!.submittedAt!.slice(0, 10) }}. Revenue and count ratings come from their bands; the MBO Panel gives the final rating.</p>
+        <ul class="divide-y divide-slate/15 rounded border border-slate/20">
+          @for (o of x.template.objectives; track o.id) {
+            <li class="px-4 py-3 text-sm">
+              <div class="flex items-baseline justify-between gap-3">
+                <span class="font-semibold text-night">{{ o.title }} <span class="font-normal text-xs text-slate">{{ o.weight }}%</span></span>
+                @if (x.self!.ratings[o.id]?.rating; as n) {
+                  <span class="shrink-0 text-xs font-semibold text-navy">{{ n }} · {{ (o.ratingLabels ?? labels)[5 - n] }}</span>
+                } @else { <span class="shrink-0 text-xs text-slate">Not rated</span> }
+              </div>
+              @if (x.self!.ratings[o.id]?.comment) { <p class="mt-1 text-xs text-night/80">{{ x.self!.ratings[o.id].comment }}</p> }
+            </li>
+          }
+        </ul>
+        <h3 class="mt-4 text-xs font-medium text-slate">Overall comment</h3>
+        <p class="mt-1 whitespace-pre-line text-sm text-night">{{ x.self!.overall }}</p>
+      }
+    </app-modal>
+
     <app-modal [open]="!!rejecting" title="Reject evidence" (closed)="rejecting = null">
       @if (rejecting; as x) {
         <form class="flex flex-col gap-4" (submit)="$event.preventDefault(); reject()">
@@ -267,6 +293,8 @@ export class TeamComponent implements OnInit {
   reason = '';
 
   viewing: { r: TeamRow; id: string } | null = null;
+  selfOf: TeamRow | null = null;
+  readonly labels = RATING_LABELS;
   records: EvidenceRecord[] | null = null;
 
   ngOnInit() { this.load(); }
