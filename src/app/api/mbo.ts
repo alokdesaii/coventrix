@@ -724,7 +724,34 @@ export type Review = {
   acknowledgedAt?: string;
 };
 
-export type ReviewBundle = { member: TeamMember; template: RoleTemplate; assignment: TargetAssignment; progress: Progress[]; evidenceCount: Record<string, number>; escalations: Escalation[]; review: Review };
+export type ReviewBundle = { member: TeamMember; template: RoleTemplate; assignment: TargetAssignment; progress: Progress[]; evidenceCount: Record<string, number>; escalations: Escalation[]; review: Review; self?: SelfAssessment };
+
+// ---------- employee self-assessment ----------
+
+/** Employee's own view, shown to the manager and the MBO Panel. Numeric objectives carry the band-indicated rating; criteria ones the employee's pick. */
+export type SelfAssessment = {
+  memberId: string;
+  period: string;
+  ratings: Record<string, { rating?: number; comment: string }>;
+  overall: string;
+  submittedAt?: string;
+};
+const SELF = new Map<string, SelfAssessment>();
+
+export async function getSelfAssessment(period: string): Promise<SelfAssessment> {
+  await delay();
+  return structuredClone(SELF.get(`${currentUserId}|${period}`) ?? { memberId: currentUserId, period, ratings: {}, overall: "" });
+}
+
+/** Submitting locks it; the backend must refuse changes after submittedAt, and once the Panel has finalised. */
+export async function saveSelfAssessment(s: SelfAssessment, submit: boolean): Promise<SelfAssessment> {
+  await delay(500);
+  const key = `${currentUserId}|${s.period}`;
+  if (SELF.get(key)?.submittedAt) throw new Error("Self-assessment already submitted.");
+  const saved = { ...structuredClone(s), memberId: currentUserId, ...(submit ? { submittedAt: new Date().toISOString() } : {}) };
+  SELF.set(key, saved);
+  return structuredClone(saved);
+}
 
 const REVIEWS = new Map<string, Review>([
   ["u1|2025", {
@@ -764,6 +791,7 @@ export async function getReview(memberId: string, period: string): Promise<Revie
     progress: structuredClone(PROGRESS[key] ?? []),
     escalations: structuredClone(ESCALATIONS.filter((e) => e.memberId === memberId && e.period === period)),
     evidenceCount: Object.fromEntries(template.objectives.map((o) => [o.id, RECORDS[`${key}|${o.id}`]?.length ?? (PROGRESS[key]?.find((p) => p.objectiveId === o.id)?.evidence === "evidenced" ? 2 : 0)])),
+    self: SELF.get(key)?.submittedAt ? structuredClone(SELF.get(key)) : undefined,
     review: structuredClone(REVIEWS.get(key) ?? {
       memberId, period, status: "not-started", overallComment: "", gate: { note: "" },
       ratings: Object.fromEntries(template.objectives.map((o) => [o.id, { rationale: "" }])),

@@ -122,6 +122,7 @@ export class ReviewTargetsComponent {
       <!-- Escalations don't depend on target acceptance (capacity / bank risk can arise any time). -->
       <a routerLink="/bd/web/mbo/escalations/new" [queryParams]="{ period }" [class]="secondary + ' flex h-9 items-center'">Raise escalation</a>
       @if (accepted()) {
+        <a routerLink="/bd/web/mbo/self-assessment" [queryParams]="{ period }" [class]="secondary + ' flex h-9 items-center'">Self-assessment</a>
         <a routerLink="/bd/web/mbo/progress" [queryParams]="{ period }" [class]="primary + ' flex h-9 items-center'">Update progress / evidence</a>
       }
     </app-page-header>

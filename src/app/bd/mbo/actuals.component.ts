@@ -107,14 +107,14 @@ export class ActualsComponent implements OnInit {
   asOf = new Date().toISOString().slice(0, 10);
   reference = '';
   rows: ActualsRow[] | null = null;
-  draft: Record<string, string> = {};
+  draft: Partial<Record<string, string>> = {};
   notice = '';
   noticeTone = '';
   busy = false;
 
   fmt = (n?: number) => (n === undefined ? '—' : hkd.format(n));
   changes = () => (this.rows ?? []).filter((r) => num(this.draft[r.member.id] ?? '') !== undefined);
-  invalid = () => this.changes().some((r) => !Number.isFinite(num(this.draft[r.member.id])!));
+  invalid = () => this.changes().some((r) => !Number.isFinite(num(this.draft[r.member.id]!)!));
 
   ngOnInit() { this.load(); }
 
@@ -154,7 +154,7 @@ export class ActualsComponent implements OnInit {
   async save() {
     this.busy = true;
     const n = this.changes().length;
-    await saveRevenueActuals(this.period, this.asOf, this.changes().map((r) => ({ memberId: r.member.id, objectiveId: r.objectiveId, actual: num(this.draft[r.member.id])! })), this.reference);
+    await saveRevenueActuals(this.period, this.asOf, this.changes().map((r) => ({ memberId: r.member.id, objectiveId: r.objectiveId, actual: num(this.draft[r.member.id]!)! })), this.reference);
     this.busy = false;
     await this.load();
     this.notice = `${n} actual${n === 1 ? '' : 's'} loaded as of ${this.asOf}.`;

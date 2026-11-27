@@ -170,6 +170,13 @@ export class EvidenceCellComponent {
               <td class="px-3 py-4"><app-evidence-cell [b]="b" [o]="o" [locked]="locked()" (requested)="changed.emit(undefined)" /></td>
               <td class="py-4 pl-3 pr-5">
                 <div class="flex flex-col gap-3">
+                  @if (b.self?.ratings?.[o.id]; as sr) {
+                    <div class="rounded bg-mist px-3 py-2 text-xs">
+                      <span class="font-medium text-slate">Self-assessment</span>
+                      <span class="ml-1.5 font-semibold text-night">{{ sr.rating ? sr.rating + ' · ' + labels[5 - sr.rating] : 'Not rated' }}</span>
+                      @if (sr.comment) { <p class="mt-0.5 text-night/80">{{ sr.comment }}</p> }
+                    </div>
+                  }
                   <app-select [class]="big" [label]="'Final rating for ' + o.title" [disabled]="locked()" [invalid]="!!e()[o.id + '.rating']"
                     [value]="rating(o.id) ? '' + rating(o.id) : ''" (valueChange)="setRating(o.id, { rating: $event ? +$event : undefined })" [options]="ratingOpts" />
                   @if (e()[o.id + '.rating']) { <span class="-mt-2 text-xs text-red-600">{{ e()[o.id + '.rating'] }}</span> }

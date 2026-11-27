@@ -79,6 +79,7 @@ const HISTORY_LABEL: Record<HistoryEntry['status'], { label: string; tone: strin
               </td>
               <td class="px-3 py-3.5">
                 @if (r.ratings[o.id]?.rating; as n) { <app-chip [tone]="tone[n]">{{ n }} · {{ labels[5 - n] }}</app-chip> }
+                @if (b.self?.ratings?.[o.id]?.rating; as n) { <p class="mt-1 text-[11px] text-slate">Your self-rating: {{ n }} · {{ labels[5 - n] }}</p> }
               </td>
               <td class="py-3.5 pl-3 pr-5 text-night/90">{{ r.ratings[o.id]?.rationale }}</td>
             </tr>
