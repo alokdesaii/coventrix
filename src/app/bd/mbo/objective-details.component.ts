@@ -120,7 +120,11 @@ const stat = 'text-xl font-semibold tabular-nums';
                         <td class="px-3 py-3 text-night">{{ r.type }}</td>
                         <td class="whitespace-nowrap px-3 py-3 text-night">{{ fmtDate(r.date) }}</td>
                         <td class="py-3 pl-3 pr-5 text-right">
-                          <button type="button" disabled title="Document viewer connects to the evidence store" class="h-8 rounded px-3 text-xs font-semibold text-navy hover:bg-mist">View</button>
+                          @if (r.href) {
+                            <a [href]="r.href" target="_blank" rel="noopener" class="inline-flex h-8 items-center rounded px-3 text-xs font-semibold text-navy hover:bg-mist">View</a>
+                          } @else {
+                            <span title="No file attached to this record" class="inline-flex h-8 cursor-not-allowed items-center px-3 text-xs font-semibold text-slate/60">View</span>
+                          }
                         </td>
                       </tr>
                     }
