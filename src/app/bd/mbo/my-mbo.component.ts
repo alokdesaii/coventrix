@@ -144,7 +144,7 @@ export class ReviewTargetsComponent {
         <div class="flex flex-col gap-1 text-xs font-medium text-slate">
           Final rating
           <span class="text-sm font-semibold text-night">{{ d?.finalRating ? d!.finalRating!.rating : 'Not yet assessed' }}</span>
-          <span class="font-normal">MBO Panel / RemCo only</span>
+          <span class="font-normal">Average of self + manager</span>
           <a routerLink="/bd/web/mbo/results" class="mt-1 font-semibold text-navy hover:underline">Past results →</a>
         </div>
       </section>
@@ -262,7 +262,7 @@ export class ReviewTargetsComponent {
             <dl class="divide-y divide-slate/15">
               <div class="grid grid-cols-[8rem_1fr] gap-3 py-2"><dt class="font-medium text-night">≥10% variance or capacity issue</dt><dd class="text-night/80">Escalate in writing to your manager within 2–3 business days.</dd></div>
               <div class="grid grid-cols-[8rem_1fr] gap-3 py-2"><dt class="font-medium text-night">Bank query risk</dt><dd class="text-night/80">Escalate immediately.</dd></div>
-              <div class="grid grid-cols-[8rem_1fr] gap-3 py-2"><dt class="font-medium text-night">Final rating</dt><dd class="text-night/80">Set by the MBO Panel / RemCo only, on a 1–5 scale. 3 means the agreed target is met.</dd></div>
+              <div class="grid grid-cols-[8rem_1fr] gap-3 py-2"><dt class="font-medium text-night">Final rating</dt><dd class="text-night/80">The average of your self-assessment and your reporting manager's assessment, on a 1–5 scale (3 means the agreed target is met). The MBO Panel checks and releases it.</dd></div>
             </dl>
           </section>
         </div>

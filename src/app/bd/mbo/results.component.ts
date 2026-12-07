@@ -27,9 +27,9 @@ const HISTORY_LABEL: Record<HistoryEntry['status'], { label: string; tone: strin
         <p class="text-xs text-slate">by the MBO Panel / RemCo</p>
       </div>
       <div>
-        <p class="text-xs font-medium text-slate">Weighted average of ratings</p>
+        <p class="text-xs font-medium text-slate">Final score</p>
         <p class="mt-1 text-sm font-semibold tabular-nums text-night">{{ weighted().toFixed(2) }}</p>
-        <p class="text-xs text-slate">Indicative · not a separate rating</p>
+        <p class="text-xs text-slate">Weighted average of the final ratings</p>
       </div>
       <div>
         <p class="text-xs font-medium text-slate">Compliance gate</p>
@@ -55,8 +55,8 @@ const HISTORY_LABEL: Record<HistoryEntry['status'], { label: string; tone: strin
           <tr>
             <th class="w-[26%] py-2.5 pl-5 pr-3 font-medium">Objective</th>
             <th class="w-[22%] px-3 py-2.5 font-medium">Target · final actual</th>
-            <th class="w-[18%] px-3 py-2.5 font-medium">Final rating</th>
-            <th class="py-2.5 pl-3 pr-5 font-medium">Panel rationale</th>
+            <th class="w-[24%] px-3 py-2.5 font-medium">Self · manager · final</th>
+            <th class="py-2.5 pl-3 pr-5 font-medium">Manager's comment</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-slate/15">
@@ -78,8 +78,11 @@ const HISTORY_LABEL: Record<HistoryEntry['status'], { label: string; tone: strin
                 }
               </td>
               <td class="px-3 py-3.5">
-                @if (r.ratings[o.id]?.rating; as n) { <app-chip [tone]="tone[n]">{{ n }} · {{ labels[5 - n] }}</app-chip> }
-                @if (b.self?.ratings?.[o.id]?.rating; as n) { <p class="mt-1 text-[11px] text-slate">Your self-rating: {{ n }} · {{ labels[5 - n] }}</p> }
+                @if (r.ratings[o.id].rating; as n) {
+                  <app-chip [tone]="tone[round(n)]">Final {{ n % 1 ? n.toFixed(1) : n }} · {{ labels[5 - round(n)] }}</app-chip>
+                }
+                @if (b.self?.ratings?.[o.id]?.rating; as n) { <p class="mt-1 text-[11px] text-slate">You: {{ n }} · {{ labels[5 - n] }}</p> }
+                @if (b.manager?.ratings?.[o.id]?.rating; as n) { <p class="text-[11px] text-slate">Manager: {{ n }} · {{ labels[5 - n] }}</p> }
               </td>
               <td class="py-3.5 pl-3 pr-5 text-night/90">{{ r.ratings[o.id]?.rationale }}</td>
             </tr>
@@ -90,7 +93,7 @@ const HISTORY_LABEL: Record<HistoryEntry['status'], { label: string; tone: strin
 
     @if (r.overallComment) {
       <section class="rounded-md border border-slate/25 p-5">
-        <h2 class="mb-2 text-[15px] font-semibold text-navy">Overall comment from the Panel</h2>
+        <h2 class="mb-2 text-[15px] font-semibold text-navy">Overall comment from the MBO Panel</h2>
         <p class="whitespace-pre-line text-sm text-night">{{ r.overallComment }}</p>
       </section>
     }
@@ -103,6 +106,8 @@ export class ResultsViewComponent implements OnInit {
   readonly fv = formatValue;
   readonly tone = RATING_TONE;
   readonly labels = RATING_LABELS;
+  // ponytail: x.5 averages take the lower label/tone (3.5 → "Achieves"); confirm the rounding rule with H&H.
+  readonly round = Math.floor;
   ackAt?: string;
   busy = false;
 

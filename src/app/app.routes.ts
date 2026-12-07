@@ -36,6 +36,7 @@ export const routes: Routes = [
       { path: 'web/mbo/progress', title: 'Coventrix +', canActivate: [notFinance], loadComponent: () => import('./bd/mbo/progress.component').then((m) => m.UpdateProgressComponent) },
       { path: 'web/mbo/escalations', title: 'Coventrix +', canActivate: [notFinance], loadComponent: () => import('./bd/mbo/escalations.component').then((m) => m.EscalationsComponent) },
       { path: 'web/mbo/escalations/new', title: 'Coventrix +', canActivate: [notFinance], loadComponent: () => import('./bd/mbo/raise-escalation.component').then((m) => m.RaiseEscalationComponent) },
+      { path: 'web/mbo/assess', title: 'Coventrix +', canActivate: [notFinance], loadComponent: () => import('./bd/mbo/self-assessment.component').then((m) => m.SelfAssessmentComponent) },
       { path: 'web/mbo/self-assessment', title: 'Coventrix +', canActivate: [notFinance], loadComponent: () => import('./bd/mbo/self-assessment.component').then((m) => m.SelfAssessmentComponent) },
       { path: 'web/mbo/actuals', title: 'Coventrix +', canActivate: [financeOnly], loadComponent: () => import('./bd/mbo/actuals.component').then((m) => m.ActualsComponent) },
       { path: 'web/mbo/team', title: 'Coventrix +', canActivate: [notFinance], loadComponent: () => import('./bd/mbo/team.component').then((m) => m.TeamComponent) },

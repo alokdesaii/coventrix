@@ -67,6 +67,7 @@ export const DETAIL_TITLES: Record<string, string> = {
   objective: "Objective Details",
   progress: "Update Progress & Evidence",
   "self-assessment": "Self-assessment",
+  assess: "Manager assessment",
   escalations: "My Escalations",
   "escalations/new": "Raise Escalation",
   "tasks/new": "Add MBO Task",

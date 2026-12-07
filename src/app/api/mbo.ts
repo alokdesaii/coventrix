@@ -672,7 +672,10 @@ export type TeamRow = {
   assignment: TargetAssignment;
   progress: Progress[];
   openEscalations: number;
-  self?: SelfAssessment; // only once submitted
+  self?: SelfAssessment;    // only once submitted
+  manager?: SelfAssessment; // only once submitted
+  /** Manager's assessment is in progress or sent back (for the Team MBO button label). */
+  managerDraft?: { returnNote?: string };
 };
 
 const OTHER_ESCALATIONS: Record<string, number> = { u2: 1, u3: 0, u4: 1, u5: 0 };
@@ -688,7 +691,10 @@ export async function listTeamOverview(period: string): Promise<TeamRow[]> {
       ? own.filter((e) => e.status === "submitted" || e.status === "acknowledged").length
       : OTHER_ESCALATIONS[member.id] ?? 0;
     const self = SELF.get(key)?.submittedAt ? structuredClone(SELF.get(key)) : undefined;
-    return { member, template: templateFor(member.id, period), assignment, progress, openEscalations, self };
+    const m = MGR.get(key);
+    const manager = m?.submittedAt ? structuredClone(m) : undefined;
+    const managerDraft = m && !m.submittedAt ? { returnNote: m.returnNote } : undefined;
+    return { member, template: templateFor(member.id, period), assignment, progress, openEscalations, self, manager, managerDraft };
   }));
   return rows;
 }
@@ -726,33 +732,65 @@ export type Review = {
   acknowledgedAt?: string;
 };
 
-export type ReviewBundle = { member: TeamMember; template: RoleTemplate; assignment: TargetAssignment; progress: Progress[]; evidenceCount: Record<string, number>; escalations: Escalation[]; review: Review; self?: SelfAssessment };
+export type ReviewBundle = { member: TeamMember; template: RoleTemplate; assignment: TargetAssignment; progress: Progress[]; evidenceCount: Record<string, number>; escalations: Escalation[]; review: Review; self?: SelfAssessment; manager?: SelfAssessment };
 
-// ---------- employee self-assessment ----------
+// ---------- assessments: self + reporting manager → averaged final ----------
 
-/** Employee's own view, shown to the manager and the MBO Panel. Numeric objectives carry the band-indicated rating; criteria ones the employee's pick. */
+/** One assessment of an employee: by themselves or by their reporting manager. Same shape for both. */
 export type SelfAssessment = {
   memberId: string;
   period: string;
   ratings: Record<string, { rating?: number; comment: string }>;
   overall: string;
   submittedAt?: string;
+  /** Set when the MBO Panel sends a manager assessment back. */
+  returnNote?: string;
 };
+export type AssessmentKind = "self" | "manager";
 const SELF = new Map<string, SelfAssessment>();
+const MGR = new Map<string, SelfAssessment>();
 
-export async function getSelfAssessment(period: string): Promise<SelfAssessment> {
-  await delay();
-  return structuredClone(SELF.get(`${currentUserId}|${period}`) ?? { memberId: currentUserId, period, ratings: {}, overall: "" });
+/** Reporting line by user id (immediate boss). Sophie Tam reports to the Group CEO, who isn't a portal user yet. */
+const REPORTS_TO: Record<string, string> = { u1: "u4", u2: "u4", u3: "u4", u4: "u5", u5: "u6" };
+export const isManagerOf = (memberId: string) => REPORTS_TO[memberId] === currentUserId;
+
+/** The employee's own assessment (memberId = me) or, for their reporting manager, the manager's assessment of them. */
+export async function getAssessment(memberId: string, period: string): Promise<{ kind: AssessmentKind; b: ReviewBundle | null; a: SelfAssessment }> {
+  const kind: AssessmentKind = memberId === currentUserId ? "self" : "manager";
+  if (kind === "manager" && !isManagerOf(memberId)) throw new Error("Only the employee's reporting manager can assess them.");
+  const b = await getReview(memberId, period);
+  const key = `${memberId}|${period}`;
+  const a = (kind === "self" ? SELF : MGR).get(key) ?? { memberId, period, ratings: {}, overall: "" };
+  return { kind, b, a: structuredClone(a) };
 }
 
-/** Submitting locks it; the backend must refuse changes after submittedAt, and once the Panel has finalised. */
-export async function saveSelfAssessment(s: SelfAssessment, submit: boolean): Promise<SelfAssessment> {
+/** Submitting locks it. Backend: only the employee (self) or their reporting manager (manager); refuse after submittedAt or once the Panel has finalised. */
+export async function saveAssessment(memberId: string, a: SelfAssessment, submit: boolean): Promise<SelfAssessment> {
   await delay(500);
-  const key = `${currentUserId}|${s.period}`;
-  if (SELF.get(key)?.submittedAt) throw new Error("Self-assessment already submitted.");
-  const saved = { ...structuredClone(s), memberId: currentUserId, ...(submit ? { submittedAt: new Date().toISOString() } : {}) };
-  SELF.set(key, saved);
+  const kind: AssessmentKind = memberId === currentUserId ? "self" : "manager";
+  if (kind === "manager" && !isManagerOf(memberId)) throw new Error("Only the employee's reporting manager can assess them.");
+  const key = `${memberId}|${a.period}`;
+  const store = kind === "self" ? SELF : MGR;
+  if (store.get(key)?.submittedAt) throw new Error("Assessment already submitted.");
+  const st = REVIEWS.get(key)?.status;
+  if (st === "finalized" || st === "released") throw new Error("The MBO Panel has already finalised this review.");
+  const saved: SelfAssessment = { ...structuredClone(a), memberId, ...(submit ? { submittedAt: new Date().toISOString(), returnNote: undefined } : {}) };
+  store.set(key, saved);
   return structuredClone(saved);
+}
+
+/** MBO Panel sends the manager's assessment back to be redone (it unlocks with the Panel's note). */
+export async function returnToManager(memberId: string, period: string, note: string): Promise<void> {
+  await delay(400);
+  const key = `${memberId}|${period}`;
+  const m = MGR.get(key);
+  if (m) MGR.set(key, { ...m, submittedAt: undefined, returnNote: note });
+}
+
+/** Final rating per objective = average of self and manager ratings (e.g. 4 and 3 → 3.5); undefined until both are submitted. */
+export function averagedRatings(b: Pick<ReviewBundle, "template" | "self" | "manager">): Record<string, number> | null {
+  if (!b.self || !b.manager) return null;
+  return Object.fromEntries(b.template.objectives.map((o) => [o.id, ((b.self!.ratings[o.id]?.rating ?? 0) + (b.manager!.ratings[o.id]?.rating ?? 0)) / 2]));
 }
 
 const REVIEWS = new Map<string, Review>([
@@ -794,6 +832,7 @@ export async function getReview(memberId: string, period: string): Promise<Revie
     escalations: structuredClone(ESCALATIONS.filter((e) => e.memberId === memberId && e.period === period)),
     evidenceCount: Object.fromEntries(template.objectives.map((o) => [o.id, RECORDS[`${key}|${o.id}`]?.length ?? (PROGRESS[key]?.find((p) => p.objectiveId === o.id)?.evidence === "evidenced" ? 2 : 0)])),
     self: SELF.get(key)?.submittedAt ? structuredClone(SELF.get(key)) : undefined,
+    manager: MGR.get(key)?.submittedAt ? structuredClone(MGR.get(key)) : undefined,
     review: structuredClone(REVIEWS.get(key) ?? {
       memberId, period, status: "not-started", overallComment: "", gate: { note: "" },
       ratings: Object.fromEntries(template.objectives.map((o) => [o.id, { rationale: "" }])),
@@ -808,8 +847,16 @@ export async function saveReview(r: Review, mode: "draft" | "finalize" | "releas
   if (prev?.status === "released") throw new Error("Released reviews can't change");
   if (mode !== "draft" && !periodEnded(r.period)) throw new Error("The review period hasn't ended");
   const now = new Date().toISOString();
+  let ratings = r.ratings;
+  if (mode === "finalize") {
+    const template = templateFor(r.memberId, r.period);
+    const avg = averagedRatings({ template, self: SELF.get(key)?.submittedAt ? SELF.get(key) : undefined, manager: MGR.get(key)?.submittedAt ? MGR.get(key) : undefined });
+    if (!avg) throw new Error("Both the self-assessment and the manager's assessment must be submitted first.");
+    ratings = Object.fromEntries(Object.entries(avg).map(([id, rating]) => [id, { rating, rationale: MGR.get(key)!.ratings[id]?.comment ?? "" }]));
+  }
   const saved: Review = {
     ...structuredClone(r),
+    ratings,
     status: mode === "draft" ? "draft" : mode === "finalize" ? "finalized" : "released",
     ...(mode === "finalize" ? { finalizedAt: now } : {}),
     ...(mode === "release" ? { releasedAt: now } : {}),

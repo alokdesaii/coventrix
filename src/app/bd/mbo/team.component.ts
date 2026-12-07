@@ -1,6 +1,6 @@
 import { Component, Input, OnInit } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { listEvidence, listTeamOverview, RATING_LABELS, verifyProgress, type EvidenceRecord, PERIODS, ROLE_TEMPLATES, type RoleId, type TargetStatus, type TeamRow } from '../../api/mbo';
+import { averagedRatings, isManagerOf, listEvidence, listTeamOverview, RATING_LABELS, verifyProgress, type EvidenceRecord, PERIODS, ROLE_TEMPLATES, type RoleId, type TargetStatus, type TeamRow } from '../../api/mbo';
 import { big, field } from '../../shared/client-list.component';
 import { ChipComponent, EVIDENCE, ProgressBarComponent, STATUS, StatusChipComponent } from '../../shared/mbo';
 import { ModalComponent, PageHeaderComponent, PANEL, SelectComponent } from '../../shared/ui';
@@ -111,10 +111,19 @@ const tile = 'flex flex-col gap-0.5 border-slate/20 px-5 py-4 [&:not(:first-chil
                       <p class="mt-0.5 text-xs text-night/80">{{ r.template.label }}</p>
                       <p class="mt-0.5 text-xs text-slate">{{ r.member.unit }}</p>
                       <p class="mt-2"><app-status-chip [status]="r.assignment.status" /></p>
-                      @if (r.self) {
-                        <button type="button" class="mt-2 text-xs font-semibold text-navy underline-offset-4 hover:underline" (click)="selfOf = r">View self-assessment</button>
-                      } @else if (r.assignment.status === 'accepted') {
-                        <p class="mt-2 text-xs text-slate">Self-assessment not submitted</p>
+                      @if (r.assignment.status === 'accepted') {
+                        <dl class="mt-2 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-xs">
+                          <dt class="text-slate">Self</dt><dd [class]="r.self ? 'text-[#00857d]' : 'text-slate'">{{ r.self ? 'Submitted' : 'Not submitted' }}</dd>
+                          <dt class="text-slate">Manager</dt><dd [class]="r.manager ? 'text-[#00857d]' : r.managerDraft?.returnNote ? 'text-amber-800' : 'text-slate'">{{ r.manager ? 'Submitted' : r.managerDraft?.returnNote ? 'Sent back by Panel' : r.managerDraft ? 'Draft' : 'Not submitted' }}</dd>
+                        </dl>
+                        <div class="mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
+                          @if (isManagerOf(r.member.id) && !r.manager) {
+                            <a routerLink="/bd/web/mbo/assess" [queryParams]="{ member: r.member.id, period }" class="text-xs font-semibold text-navy underline-offset-4 hover:underline">{{ r.managerDraft ? 'Continue assessment' : 'Assess' }}</a>
+                          }
+                          @if (r.self || r.manager) {
+                            <button type="button" class="text-xs font-semibold text-navy underline-offset-4 hover:underline" (click)="selfOf = r">View assessments</button>
+                          }
+                        </div>
                       }
                     </td>
                     <td class="px-3 py-4">
@@ -198,24 +207,41 @@ const tile = 'flex flex-col gap-0.5 border-slate/20 px-5 py-4 [&:not(:first-chil
       }
     </app-modal>
 
-    <app-modal [open]="!!selfOf" [title]="selfOf ? selfOf.member.name + ' · self-assessment' : ''" width="44rem" (closed)="selfOf = null">
+    <app-modal [open]="!!selfOf" [title]="selfOf ? selfOf.member.name + ' · assessments' : ''" width="48rem" (closed)="selfOf = null">
       @if (selfOf; as x) {
-        <p class="mb-4 text-xs text-slate">Submitted {{ x.self!.submittedAt!.slice(0, 10) }}. Revenue and count ratings come from their bands; the MBO Panel gives the final rating.</p>
-        <ul class="divide-y divide-slate/15 rounded border border-slate/20">
-          @for (o of x.template.objectives; track o.id) {
-            <li class="px-4 py-3 text-sm">
-              <div class="flex items-baseline justify-between gap-3">
-                <span class="font-semibold text-night">{{ o.title }} <span class="font-normal text-xs text-slate">{{ o.weight }}%</span></span>
-                @if (x.self!.ratings[o.id]?.rating; as n) {
-                  <span class="shrink-0 text-xs font-semibold text-navy">{{ n }} · {{ (o.ratingLabels ?? labels)[5 - n] }}</span>
-                } @else { <span class="shrink-0 text-xs text-slate">Not rated</span> }
-              </div>
-              @if (x.self!.ratings[o.id]?.comment) { <p class="mt-1 text-xs text-night/80">{{ x.self!.ratings[o.id].comment }}</p> }
-            </li>
+        <p class="mb-4 text-xs text-slate">Final rating per objective = average of self and manager. Revenue and count ratings come from the bands. The MBO Panel checks and releases it.</p>
+        <div class="overflow-x-auto rounded border border-slate/20">
+          <table class="w-full min-w-[620px] text-sm">
+            <thead class="bg-label/60 text-left text-xs text-slate">
+              <tr><th class="py-2 pl-4 pr-2 font-medium">Objective</th><th class="px-2 py-2 font-medium">Self</th><th class="px-2 py-2 font-medium">Manager</th><th class="py-2 pl-2 pr-4 text-right font-medium">Average</th></tr>
+            </thead>
+            <tbody class="divide-y divide-slate/15">
+              @for (o of x.template.objectives; track o.id) {
+                <tr class="align-top">
+                  <td class="py-2.5 pl-4 pr-2"><span class="font-semibold text-night">{{ o.title }}</span> <span class="text-xs text-slate">{{ o.weight }}%</span></td>
+                  @for (a of [x.self, x.manager]; track $index) {
+                    <td class="px-2 py-2.5 text-xs">
+                      @if (a?.ratings?.[o.id]; as sr) {
+                        <span class="font-semibold text-navy">{{ sr.rating ? sr.rating + ' · ' + (o.ratingLabels ?? labels)[5 - sr.rating] : 'Not rated' }}</span>
+                        @if (sr.comment) { <p class="mt-0.5 text-night/80">{{ sr.comment }}</p> }
+                      } @else { <span class="text-slate">—</span> }
+                    </td>
+                  }
+                  <td class="py-2.5 pl-2 pr-4 text-right font-semibold tabular-nums text-night">{{ avg(x)?.[o.id]?.toFixed(1) ?? '—' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        @if (avg(x); as a) {
+          <p class="mt-3 text-right text-sm text-night">Weighted final score <span class="ml-2 text-lg font-semibold tabular-nums">{{ weighted(x, a).toFixed(2) }}</span></p>
+        }
+        @for (a of [x.self, x.manager]; track $index) {
+          @if (a?.overall) {
+            <h3 class="mt-4 text-xs font-medium text-slate">{{ $index === 0 ? 'Employee' : 'Manager' }} · overall comment</h3>
+            <p class="mt-1 whitespace-pre-line text-sm text-night">{{ a!.overall }}</p>
           }
-        </ul>
-        <h3 class="mt-4 text-xs font-medium text-slate">Overall comment</h3>
-        <p class="mt-1 whitespace-pre-line text-sm text-night">{{ x.self!.overall }}</p>
+        }
       }
     </app-modal>
 
@@ -294,6 +320,9 @@ export class TeamComponent implements OnInit {
 
   viewing: { r: TeamRow; id: string } | null = null;
   selfOf: TeamRow | null = null;
+  readonly isManagerOf = isManagerOf;
+  avg = (r: TeamRow) => averagedRatings(r);
+  weighted = (r: TeamRow, a: Record<string, number>) => r.template.objectives.reduce((s, o) => s + (o.weight * a[o.id]) / 100, 0);
   readonly labels = RATING_LABELS;
   records: EvidenceRecord[] | null = null;
 

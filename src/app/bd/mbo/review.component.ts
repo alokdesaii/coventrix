@@ -1,6 +1,6 @@
 import { Component, EventEmitter, Input, OnInit, Output } from '@angular/core';
 import {
-  getReview, listReviewable, periodEnded, PERIODS, RATING_LABELS, requestEvidence, saveReview,
+  averagedRatings, getReview, listReviewable, periodEnded, PERIODS, RATING_LABELS, requestEvidence, returnToManager, saveReview,
   type Objective, type Review, type ReviewBundle, type ReviewStatus,
 } from '../../api/mbo';
 import { indicatedRating } from '../../lib/mbo-bands';
@@ -20,18 +20,14 @@ const border = (bad?: string) => (bad ? 'border-red-400' : 'border-slate/40');
 const primary = 'h-10 rounded bg-navy px-5 text-sm font-semibold text-white transition hover:bg-navy/90 disabled:opacity-40';
 const secondary = 'h-10 rounded border border-slate/40 bg-white px-5 text-sm font-medium text-navy transition hover:bg-mist disabled:opacity-40';
 const radio = 'size-4 shrink-0 appearance-none rounded-full border border-slate/60 bg-white transition checked:border-[5px] checked:border-navy';
-const RATING_OPTIONS = [{ value: '', label: 'Select final rating' }, ...[5, 4, 3, 2, 1].map((n) => ({ value: String(n), label: `${n} · ${RATING_LABELS[5 - n]}` }))];
 
 type Errors = Partial<Record<string, string>>;
 type Mode = 'draft' | 'finalize' | 'release';
 
 function validateFinal(b: ReviewBundle, r: Review): Errors {
   const e: Errors = {};
-  for (const o of b.template.objectives) {
-    const x = r.ratings[o.id];
-    if (!x?.rating) e[`${o.id}.rating`] = 'Select a final rating.';
-    if (!x?.rationale.trim()) e[`${o.id}.rationale`] = 'Record the rationale for this rating.';
-  }
+  if (!b.self) e['self'] = 'The employee hasn\'t submitted their self-assessment.';
+  if (!b.manager) e['manager'] = 'The reporting manager hasn\'t submitted their assessment.';
   if (r.gate.breach === undefined) e['gate'] = 'Record whether any compliance breach applies.';
   else if (r.gate.breach && !r.gate.note.trim()) e['gateNote'] = 'Describe the breach and how it gates performance.';
   return e;
@@ -143,7 +139,7 @@ export class EvidenceCellComponent {
           <tr>
             <th class="w-[34%] py-2.5 pl-5 pr-3 font-medium">Objective · {{ ended ? 'full-year' : 'year-to-date' }} result</th>
             <th class="w-[24%] px-3 py-2.5 font-medium">Evidence</th>
-            <th class="py-2.5 pl-3 pr-5 font-medium">Final rating · MBO Panel / RemCo</th>
+            <th class="py-2.5 pl-3 pr-5 font-medium">Self · manager · final (average)</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-slate/15">
@@ -169,21 +165,20 @@ export class EvidenceCellComponent {
               </td>
               <td class="px-3 py-4"><app-evidence-cell [b]="b" [o]="o" [locked]="locked()" (requested)="changed.emit(undefined)" /></td>
               <td class="py-4 pl-3 pr-5">
-                <div class="flex flex-col gap-3">
-                  @if (b.self?.ratings?.[o.id]; as sr) {
-                    <div class="rounded bg-mist px-3 py-2 text-xs">
-                      <span class="font-medium text-slate">Self-assessment</span>
-                      <span class="ml-1.5 font-semibold text-night">{{ sr.rating ? sr.rating + ' · ' + labels[5 - sr.rating] : 'Not rated' }}</span>
-                      @if (sr.comment) { <p class="mt-0.5 text-night/80">{{ sr.comment }}</p> }
+                <div class="flex flex-col gap-2 text-xs">
+                  @for (a of [{ t: 'Self', x: b.self }, { t: 'Manager', x: b.manager }]; track a.t) {
+                    <div class="rounded bg-mist px-3 py-2">
+                      <span class="font-medium text-slate">{{ a.t }}</span>
+                      @if (a.x?.ratings?.[o.id]; as sr) {
+                        <span class="ml-1.5 font-semibold text-night">{{ sr.rating ? sr.rating + ' · ' + labels[5 - sr.rating] : 'Not rated' }}</span>
+                        @if (sr.comment) { <p class="mt-0.5 text-night/80">{{ sr.comment }}</p> }
+                      } @else { <span class="ml-1.5 text-slate">Not submitted</span> }
                     </div>
                   }
-                  <app-select [class]="big" [label]="'Final rating for ' + o.title" [disabled]="locked()" [invalid]="!!e()[o.id + '.rating']"
-                    [value]="rating(o.id) ? '' + rating(o.id) : ''" (valueChange)="setRating(o.id, { rating: $event ? +$event : undefined })" [options]="ratingOpts" />
-                  @if (e()[o.id + '.rating']) { <span class="-mt-2 text-xs text-red-600">{{ e()[o.id + '.rating'] }}</span> }
-                  <app-label text="Rationale" [required]="true" [error]="e()[o.id + '.rationale']" [hint]="hint(o)">
-                    <textarea rows="2" [disabled]="locked()" [attr.aria-invalid]="!!e()[o.id + '.rationale']" [class]="area + ' ' + border(e()[o.id + '.rationale'])"
-                      [value]="r.ratings[o.id]?.rationale ?? ''" (input)="setRating(o.id, { rationale: $any($event.target).value })"></textarea>
-                  </app-label>
+                  <p class="flex items-baseline justify-between rounded border border-slate/25 px-3 py-2">
+                    <span class="font-medium text-slate">Final · average</span>
+                    <span class="text-sm font-semibold tabular-nums text-navy">{{ avg()?.[o.id]?.toFixed(1) ?? '—' }}</span>
+                  </p>
                 </div>
               </td>
             </tr>
@@ -219,10 +214,22 @@ export class EvidenceCellComponent {
       <section class="flex flex-col gap-3 rounded-md border border-slate/25 p-5">
         <h2 class="text-[15px] font-semibold text-navy">Overall</h2>
         <div class="flex items-baseline justify-between gap-3 rounded bg-label/50 px-4 py-3">
-          <span class="text-xs text-night/80">Weighted average of ratings</span>
-          <span class="text-xl font-semibold tabular-nums text-night">{{ weighted() === null ? rated() + ' / ' + b.template.objectives.length + ' rated' : weighted()!.toFixed(2) }}</span>
+          <span class="text-xs text-night/80">Final score · weighted average of the final ratings</span>
+          <span class="text-xl font-semibold tabular-nums text-night">{{ weighted() === null ? 'Waiting for both assessments' : weighted()!.toFixed(2) }}</span>
         </div>
-        <p class="text-xs text-slate">Indicative only — the Panel hasn't confirmed how (or whether) an overall score is used.</p>
+        @if (e()['self'] || e()['manager']) { <p role="alert" class="text-xs text-red-600">{{ e()['self'] ?? e()['manager'] }}</p> }
+        <p class="text-xs text-slate">The Panel checks the scores and releases them; it doesn't change them. If the manager's assessment needs another look, send it back.</p>
+        @if (b.manager && !locked()) {
+          @if (sendingBack) {
+            <textarea rows="2" [class]="area + ' border-slate/40'" placeholder="What should the manager look at again?" [value]="backNote" (input)="backNote = $any($event.target).value"></textarea>
+            <div class="flex gap-2">
+              <button type="button" [class]="secondary" (click)="sendingBack = false">Cancel</button>
+              <button type="button" [class]="primary" [disabled]="!backNote.trim() || !!busy" (click)="sendBack()">Send back to manager</button>
+            </div>
+          } @else {
+            <button type="button" class="self-start text-sm font-semibold text-navy hover:underline" (click)="sendingBack = true; backNote = ''">Send back to manager</button>
+          }
+        }
         <app-label text="Overall comment (optional)">
           <textarea rows="2" [disabled]="locked()" [class]="area + ' border-slate/40'" [value]="r.overallComment" (input)="r.overallComment = $any($event.target).value"></textarea>
         </app-label>
@@ -235,7 +242,7 @@ export class EvidenceCellComponent {
       } @else if (notice) {
         <p role="status" class="mr-auto text-sm text-[#00857d]">{{ notice }}</p>
       } @else if (tried && hasErrors()) {
-        <p role="alert" class="mr-auto text-sm text-red-600">Complete every rating, rationale and the compliance gate before finalizing.</p>
+        <p role="alert" class="mr-auto text-sm text-red-600">Both assessments and the compliance gate are needed before finalizing.</p>
       } @else {
         <p class="mr-auto text-xs text-slate">{{ footnote() }}</p>
       }
@@ -261,7 +268,6 @@ export class ReviewFormComponent implements OnInit {
   readonly primary = primary;
   readonly secondary = secondary;
   readonly radio = radio;
-  readonly ratingOpts = RATING_OPTIONS;
   readonly labels = RATING_LABELS;
   readonly fv = formatValue;
   readonly gates = [{ v: false, label: 'No breach recorded for the period' }, { v: true, label: 'Breach recorded — gates overall performance' }];
@@ -283,20 +289,25 @@ export class ReviewFormComponent implements OnInit {
   hasErrors = () => Object.keys(this.e()).length > 0;
   ind = (o: Objective) => indicated(o, this.b);
   target = (o: Objective) => this.b.assignment.targets.find((y) => y.objectiveId === o.id);
-  rating = (id: string) => this.r.ratings[id]?.rating;
-  rated = () => this.b.template.objectives.filter((o) => this.rating(o.id)).length;
-  weighted = () => (this.rated() === this.b.template.objectives.length
-    ? this.b.template.objectives.reduce((s, o) => s + (o.weight * this.rating(o.id)!) / 100, 0) : null);
-  hint = (o: Objective) => {
-    const i = this.ind(o), x = this.rating(o.id);
-    return i && x && x !== i.rating ? `Differs from the indicated ${i.rating} — explain why.` : o.criteria ? `Criteria for 3: ${o.criteria[2]}` : undefined;
-  };
+  // Released/finalized reviews show what was stored; open ones show the live average of the two assessments.
+  avg = (): Record<string, number> | null => (this.locked()
+    ? Object.fromEntries(Object.entries(this.r.ratings).map(([id, x]) => [id, x.rating ?? 0]))
+    : averagedRatings(this.b));
+  weighted = () => { const a = this.avg(); return a ? this.b.template.objectives.reduce((s, o) => s + (o.weight * (a[o.id] ?? 0)) / 100, 0) : null; };
+  sendingBack = false;
+  backNote = '';
   footnote = () => (this.r.status === 'released' ? `Released ${new Date(this.r.releasedAt!).toLocaleDateString('en-GB')}. Ratings are final.`
     : this.r.status === 'finalized' ? 'Finalized ratings are locked. Releasing makes them visible to the employee.'
     : 'Ratings stay private to the Panel until released.');
 
-  setRating(id: string, patch: Partial<Review['ratings'][string]>) {
-    this.r.ratings = { ...this.r.ratings, [id]: { ...(this.r.ratings[id] ?? { rationale: '' }), ...patch } };
+  async sendBack() {
+    this.busy = 'draft';
+    await returnToManager(this.b.member.id, this.b.assignment.period, this.backNote.trim());
+    this.busy = null;
+    this.sendingBack = false;
+    this.b = { ...this.b, manager: undefined };
+    this.notice = 'Sent back to the reporting manager.';
+    this.changed.emit(undefined);
   }
 
   setGate(patch: Partial<Review['gate']>) {
@@ -315,7 +326,7 @@ export class ReviewFormComponent implements OnInit {
       }
       if (!confirm(`Finalize ${name}'s ${this.b.assignment.period} assessment? Ratings lock once finalized.`)) return;
     }
-    if (mode === 'release' && !confirm(`Release final results to ${name}? They'll see ratings and rationale.`)) return;
+    if (mode === 'release' && !confirm(`Release final results to ${name}? They'll see both assessments and the final score.`)) return;
     this.busy = mode;
     try {
       this.r = await saveReview(this.r, mode);
