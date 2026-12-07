@@ -4,6 +4,7 @@ import { averagedRatings, isManagerOf, listEvidence, listTeamOverview, RATING_LA
 import { big, field } from '../../shared/client-list.component';
 import { ChipComponent, EVIDENCE, ProgressBarComponent, STATUS, StatusChipComponent } from '../../shared/mbo';
 import { ModalComponent, PageHeaderComponent, PANEL, SelectComponent } from '../../shared/ui';
+import { FileViewerComponent, type ViewedFile } from '../../shared/file-viewer.component';
 
 const SHORT: Record<string, string> = {
   revenue: 'Revenue', opportunities: 'Qualified opps', 'partner-dev': 'Partner dev', 'cbd-dev': 'CBD partners',
@@ -51,7 +52,7 @@ const tile = 'flex flex-col gap-0.5 border-slate/20 px-5 py-4 [&:not(:first-chil
 @Component({
   selector: 'app-team',
   standalone: true,
-  imports: [RouterLink, PageHeaderComponent, SelectComponent, ChipComponent, StatusChipComponent, ObjectiveLineComponent, ModalComponent],
+  imports: [RouterLink, PageHeaderComponent, SelectComponent, ChipComponent, StatusChipComponent, ObjectiveLineComponent, ModalComponent, FileViewerComponent],
   template: `
     <app-page-header title="Team MBO Overview">
       <a routerLink="/bd/web/mbo/assign" [queryParams]="{ period }" class="flex h-9 items-center rounded bg-navy px-4 text-sm font-semibold text-white transition hover:bg-navy/90">Assign targets</a>
@@ -191,7 +192,7 @@ const tile = 'flex flex-col gap-0.5 border-slate/20 px-5 py-4 [&:not(:first-chil
             @for (e of records; track e.id) {
               <li class="flex gap-4 px-4 py-3 text-sm">
                 <div class="min-w-0 flex-1">
-                  <p class="font-semibold text-night">@if (e.href) { <a [href]="e.href" target="_blank" rel="noopener" class="text-navy hover:underline">{{ e.title }}</a> } @else { {{ e.title }} }</p>
+                  <p class="font-semibold text-night">@if (e.href) { <button type="button" class="text-left text-navy hover:underline" (click)="file = { name: e.title, href: e.href }">{{ e.title }}</button> } @else { {{ e.title }} }</p>
                   @if (e.description) { <p class="mt-0.5 text-xs text-night/80">{{ e.description }}</p> }
                   <p class="mt-1 text-[11px] text-slate">{{ e.type }}</p>
                 </div>
@@ -259,7 +260,8 @@ const tile = 'flex flex-col gap-0.5 border-slate/20 px-5 py-4 [&:not(:first-chil
         </form>
       }
     </app-modal>
-  `,
+      <app-file-viewer [file]="file" (closed)="file = null" />
+`,
 })
 export class TeamComponent implements OnInit {
   readonly panel = PANEL.replace('p-5', '');
@@ -320,6 +322,7 @@ export class TeamComponent implements OnInit {
 
   viewing: { r: TeamRow; id: string } | null = null;
   selfOf: TeamRow | null = null;
+  file: ViewedFile | null = null;
   readonly isManagerOf = isManagerOf;
   avg = (r: TeamRow) => averagedRatings(r);
   weighted = (r: TeamRow, a: Record<string, number>) => r.template.objectives.reduce((s, o) => s + (o.weight * a[o.id]) / 100, 0);

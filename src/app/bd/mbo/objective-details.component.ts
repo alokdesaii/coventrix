@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { getObjectiveDetail, type ObjectiveDetail } from '../../api/mbo';
 import { BandGuideComponent, ChipComponent, EVIDENCE, formatValue, FrameworkExampleComponent, ProgressBarComponent } from '../../shared/mbo';
 import { BackButtonComponent, PageHeaderComponent, PANEL } from '../../shared/ui';
+import { FileViewerComponent, type ViewedFile } from '../../shared/file-viewer.component';
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 const primary = 'flex h-9 items-center rounded bg-navy px-4 text-sm font-semibold text-white transition hover:bg-navy/90 disabled:opacity-40';
@@ -12,7 +13,7 @@ const stat = 'text-xl font-semibold tabular-nums';
 @Component({
   selector: 'app-objective-details',
   standalone: true,
-  imports: [RouterLink, PageHeaderComponent, BackButtonComponent, BandGuideComponent, ChipComponent, FrameworkExampleComponent, ProgressBarComponent],
+  imports: [RouterLink, PageHeaderComponent, BackButtonComponent, BandGuideComponent, ChipComponent, FrameworkExampleComponent, ProgressBarComponent, FileViewerComponent],
   template: `
     @if (missing) {
       <app-page-header title="Objective Details"><app-back-button href="/bd/web/mbo/my" to="My MBO" /></app-page-header>
@@ -121,7 +122,7 @@ const stat = 'text-xl font-semibold tabular-nums';
                         <td class="whitespace-nowrap px-3 py-3 text-night">{{ fmtDate(r.date) }}</td>
                         <td class="py-3 pl-3 pr-5 text-right">
                           @if (r.href) {
-                            <a [href]="r.href" target="_blank" rel="noopener" class="inline-flex h-8 items-center rounded px-3 text-xs font-semibold text-navy hover:bg-mist">View</a>
+                            <button type="button" class="h-8 rounded px-3 text-xs font-semibold text-navy hover:bg-mist" (click)="viewing = { name: r.title, href: r.href }">View</button>
                           } @else {
                             <span title="No file attached to this record" class="inline-flex h-8 cursor-not-allowed items-center px-3 text-xs font-semibold text-slate/60">View</span>
                           }
@@ -136,10 +137,12 @@ const stat = 'text-xl font-semibold tabular-nums';
         </div>
       }
     }
-  `,
+      <app-file-viewer [file]="viewing" (closed)="viewing = null" />
+`,
 })
 export class ObjectiveDetailsComponent implements OnInit {
   @Input() id = ''; // :id route param
+  viewing: ViewedFile | null = null;
   @Input() set period(v: string | undefined) { if (v) this.periodId = v; } // ?period=
 
   readonly panel = PANEL;
