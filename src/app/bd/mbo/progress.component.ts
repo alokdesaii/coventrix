@@ -406,7 +406,7 @@ export class UpdateFormComponent implements OnInit {
     const k = this.kind;
     await saveProgress(this.period, {
       objectiveId: this.d.objective.id, asOf: this.asOf, notes: this.notes.trim(), sourceType: this.sourceType, reference: this.reference.trim(),
-      attachments: this.files.map((f) => ({ name: f.name, size: f.size })),
+      attachments: this.files.map((f) => ({ name: f.name, size: f.size, file: f })),
       ...(k === 'revenue' && !this.ledger() ? { actual: this.actual } : {}),
       ...(k === 'count' ? { items: this.items ?? [] } : {}),
       ...(this.isCriteria() ? { commitment: this.commitment, activityDate: this.activityDate } : {}),

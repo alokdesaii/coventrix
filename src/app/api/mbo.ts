@@ -518,7 +518,8 @@ export type ProgressUpdate = {
   commitment?: string;          // criteria / leadership: which agreed commitment this evidences
   activityDate?: string;
   notes: string;
-  attachments: { name: string; size: number }[];
+  /** `file` is the upload itself. Backend: store it and return a URL the manager can open (EvidenceRecord.href). */
+  attachments: { name: string; size: number; file?: Blob }[];
   sourceType: string;
   reference: string;
 };
@@ -537,9 +538,11 @@ export async function saveProgress(period: string, u: ProgressUpdate): Promise<v
   const recKey = `${key}|${u.objectiveId}`;
   const title = u.commitment ?? (u.items ? `Count update — ${u.items.length} recorded` : "Cumulative actual update");
   (RECORDS[recKey] ??= []).unshift(
-    ...(u.attachments.length ? u.attachments : [{ name: "", size: 0 }]).map((f, i) => ({
+    ...(u.attachments.length ? u.attachments : [{ name: "", size: 0 } as ProgressUpdate["attachments"][number]]).map((f, i) => ({
       id: `r${Date.now()}${i}`,
       title: f.name || title,
+      // ponytail: mock keeps the file in this browser tab only (blob URL); lost on reload. Real backend returns a stored-file URL.
+      ...(f.file ? { href: URL.createObjectURL(f.file) } : {}),
       description: u.notes,
       type: u.sourceType || (f.name ? "Attachment" : "Progress note"),
       date: u.activityDate ?? u.asOf,
